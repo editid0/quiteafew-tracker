@@ -1,0 +1,30 @@
+{
+  "name": "quiteafew",
+  "version": "1.0.0",
+  "description": "Quite a Few's cookie-free tracking script: its source, a reproducible build to check the published hashes, and typed helpers for custom events.",
+  "license": "MIT",
+  "type": "module",
+  "homepage": "https://quiteafew.com/docs/tracking",
+  "repository": { "type": "git", "url": "git+https://github.com/editid0/quiteafew-tracker.git" },
+  "bugs": { "url": "https://github.com/editid0/quiteafew-tracker/issues" },
+  "keywords": ["analytics", "privacy", "cookieless", "web-analytics", "gdpr", "web-vitals", "quiteafew"],
+  "sideEffects": false,
+  "exports": {
+    ".": { "types": "./index.d.ts", "default": "./index.js" },
+    "./script.js": "./dist/script.js",
+    "./script.readable.js": "./dist/script.readable.js",
+    "./releases.json": "./releases.json",
+    "./package.json": "./package.json"
+  },
+  "types": "./index.d.ts",
+  "files": ["index.js", "index.d.ts", "verify.mjs", "dist", "src", "build.ts", "bundle.ts", "releases.json"],
+  "bin": { "quiteafew-verify": "verify.mjs" },
+  "scripts": {
+    "build": "tsx build.ts",
+    "verify": "node verify.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "tsx": "4.23.15"
+  }
+}
