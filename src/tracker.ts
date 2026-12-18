@@ -53,12 +53,53 @@ export type Tracker = {
   c?: boolean;
 };
 
-/** A path pattern as a regex: `*` is one segment, `**` any number; `/admin/**` also matches `/admin` itself. */
-export function patternRegex(pattern: string): RegExp {
-  const esc = (x: string) => x.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
-  const glob = (p: string) => p.split("**").map((part) => part.split("*").map(esc).join("[^/]*")).join(".*");
+/** Linear-time path pattern matcher: `*` is one segment, `**` any number; `/admin/**` also matches `/admin` itself. */
+export function patternRegex(pattern: string): { test: (s: string) => boolean } {
+  const tokenize = (pat: string): (string | number)[] => {
+    const t: (string | number)[] = [];
+    for (let i = 0; i < pat.length; i++) {
+      if (pat[i] === "*") {
+        if (pat[i + 1] === "*") {
+          while (pat[i + 1] === "*") i++;
+          if (t[t.length - 1] !== "**") t.push("**");
+        } else if (t[t.length - 1] !== "*" && t[t.length - 1] !== "**") {
+          t.push("*");
+        }
+      } else {
+        t.push(pat.charCodeAt(i));
+      }
+    }
+    return t;
+  };
+  const run = (tokens: (string | number)[], s: string): boolean => {
+    const n = s.length;
+    let dp = new Uint8Array(n + 1);
+    dp[0] = 1;
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i]!;
+      const next = new Uint8Array(n + 1);
+      if (tok === "**") {
+        next[0] = dp[0]!;
+        for (let j = 1; j <= n; j++) next[j] = dp[j]! | next[j - 1]!;
+      } else if (tok === "*") {
+        next[0] = dp[0]!;
+        for (let j = 1; j <= n; j++) next[j] = dp[j]! | (s.charCodeAt(j - 1) !== 47 ? next[j - 1]! : 0);
+      } else {
+        for (let j = 1; j <= n; j++) if (dp[j - 1] && s.charCodeAt(j - 1) === tok) next[j] = 1;
+      }
+      dp = next;
+    }
+    return dp[n] === 1;
+  };
   const p = pattern.trim();
-  return p.endsWith("/**") ? new RegExp("^" + glob(p.slice(0, -3)) + "(?:/.*)?$") : new RegExp("^" + glob(p) + "$");
+  if (p.endsWith("/**")) {
+    const base = p.slice(0, -3);
+    const a = tokenize(base);
+    const b = tokenize(`${base}/**`);
+    return { test: (s: string) => run(a, s) || run(b, s) };
+  }
+  const t = tokenize(p);
+  return { test: (s: string) => run(t, s) };
 }
 
 const DOWNLOAD = /\.(pdf|xlsx?|docx?|pptx?|csv|txt|zip|t?gz|rar|7z|dmg|exe|msi|pkg|deb|apk|iso|mp3|mp4|mov|epub)$/i;

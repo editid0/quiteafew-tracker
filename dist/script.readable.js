@@ -1,10 +1,51 @@
 "use strict";
 (() => {
   function patternRegex(pattern) {
-    const esc = (x) => x.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
-    const glob = (p2) => p2.split("**").map((part) => part.split("*").map(esc).join("[^/]*")).join(".*");
+    const tokenize = (pat) => {
+      const t2 = [];
+      for (let i = 0; i < pat.length; i++) {
+        if (pat[i] === "*") {
+          if (pat[i + 1] === "*") {
+            while (pat[i + 1] === "*") i++;
+            if (t2[t2.length - 1] !== "**") t2.push("**");
+          } else if (t2[t2.length - 1] !== "*" && t2[t2.length - 1] !== "**") {
+            t2.push("*");
+          }
+        } else {
+          t2.push(pat.charCodeAt(i));
+        }
+      }
+      return t2;
+    };
+    const run = (tokens, s) => {
+      const n = s.length;
+      let dp = new Uint8Array(n + 1);
+      dp[0] = 1;
+      for (let i = 0; i < tokens.length; i++) {
+        const tok = tokens[i];
+        const next = new Uint8Array(n + 1);
+        if (tok === "**") {
+          next[0] = dp[0];
+          for (let j = 1; j <= n; j++) next[j] = dp[j] | next[j - 1];
+        } else if (tok === "*") {
+          next[0] = dp[0];
+          for (let j = 1; j <= n; j++) next[j] = dp[j] | (s.charCodeAt(j - 1) !== 47 ? next[j - 1] : 0);
+        } else {
+          for (let j = 1; j <= n; j++) if (dp[j - 1] && s.charCodeAt(j - 1) === tok) next[j] = 1;
+        }
+        dp = next;
+      }
+      return dp[n] === 1;
+    };
     const p = pattern.trim();
-    return p.endsWith("/**") ? new RegExp("^" + glob(p.slice(0, -3)) + "(?:/.*)?$") : new RegExp("^" + glob(p) + "$");
+    if (p.endsWith("/**")) {
+      const base = p.slice(0, -3);
+      const a = tokenize(base);
+      const b = tokenize(`${base}/**`);
+      return { test: (s) => run(a, s) || run(b, s) };
+    }
+    const t = tokenize(p);
+    return { test: (s) => run(t, s) };
   }
   var DOWNLOAD = /\.(pdf|xlsx?|docx?|pptx?|csv|txt|zip|t?gz|rar|7z|dmg|exe|msi|pkg|deb|apk|iso|mp3|mp4|mov|epub)$/i;
   var KEEP_PARAMS = /^(utm_(source|medium|campaign|content|term)|ref|source)$/;
