@@ -216,7 +216,20 @@ export function init(script: HTMLScriptElement | null, win: Window & typeof glob
       if (KEEP_PARAMS.test(k)) keep.append(k, v);
     });
     url.search = keep.toString();
-    if (!hashMode) url.hash = "";
+    // Hash mode keeps only the route ("#/settings"): same rule as the server's hashRoute(), applied here so tokens or data in
+    // the fragment ("#access_token=…", "#/reset?token=…") never leave the browser.
+    if (hashMode) {
+      let raw = url.hash.slice(1);
+      try {
+        raw = decodeURI(raw);
+      } catch {
+        // keep the raw fragment
+      }
+      const route = raw.split(/[?&#]/, 1)[0] ?? "";
+      url.hash = route && !route.includes("=") ? route : "";
+    } else {
+      url.hash = "";
+    }
     return url.href;
   }
 

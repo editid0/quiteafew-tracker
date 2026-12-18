@@ -129,13 +129,24 @@
       return exclude.some((re) => paths.some((p) => re.test(p))) ? "excluded path" : "";
     }
     function cleanUrl() {
+      var _a3;
       const url = new URL(win.location.href);
       const keep = new URLSearchParams();
       url.searchParams.forEach((v, k) => {
         if (KEEP_PARAMS.test(k)) keep.append(k, v);
       });
       url.search = keep.toString();
-      if (!hashMode) url.hash = "";
+      if (hashMode) {
+        let raw = url.hash.slice(1);
+        try {
+          raw = decodeURI(raw);
+        } catch (e) {
+        }
+        const route = (_a3 = raw.split(/[?&#]/, 1)[0]) != null ? _a3 : "";
+        url.hash = route && !route.includes("=") ? route : "";
+      } else {
+        url.hash = "";
+      }
       return url.href;
     }
     let warned = false;

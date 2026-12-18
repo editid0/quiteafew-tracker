@@ -1,6 +1,6 @@
 {
   "name": "quiteafew",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Quite a Few's cookie-free tracking script: its source, a reproducible build to check the published hashes, and typed helpers for custom events.",
   "license": "MIT",
   "type": "module",
