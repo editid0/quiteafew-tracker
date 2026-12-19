@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Checks a tracking script against the published list of every version (releases.json):
 //   npx quiteafew-verify https://stats.example.com/script.js   the script a website loads
-//   npx quiteafew-verify https://stats.example.com/banner.js   an optional companion script (banner.js, ux.js)
+//   npx quiteafew-verify https://stats.example.com/banner.js   an optional companion script (banner.js, feedback.js, ...)
 //   npx quiteafew-verify dist/script.js                         a file, such as your own build (npm run build)
 // The server adds a one-line banner naming the instance; it isn't part of the hash, so it's dropped first (only when
 // it is exactly that banner).

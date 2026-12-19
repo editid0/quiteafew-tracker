@@ -1,13 +1,29 @@
 import { createHash } from "node:crypto";
 import { build, transform } from "esbuild";
 
-export const SCRIPTS = ["script.js", "banner.js", "ux.js"] as const;
+export const SCRIPTS = [
+  "script.js",
+  "banner.js",
+  "ux.js",
+  "feedback.js",
+  "badge.js",
+  "media.js",
+  "forms.js",
+  "experiments.js",
+  "search.js",
+] as const;
 export type ScriptName = (typeof SCRIPTS)[number];
 
 const ENTRY: Record<ScriptName, string> = {
   "script.js": "./src/main.ts",
   "banner.js": "./src/banner-main.ts",
   "ux.js": "./src/ux-main.ts",
+  "feedback.js": "./src/feedback-main.ts",
+  "badge.js": "./src/badge-main.ts",
+  "media.js": "./src/media-main.ts",
+  "forms.js": "./src/forms-main.ts",
+  "experiments.js": "./src/experiments-main.ts",
+  "search.js": "./src/search-main.ts",
 };
 
 /**
@@ -37,7 +53,7 @@ export async function bundleScript(name: ScriptName): Promise<{ minified: string
 /** The tracking script (script.js). */
 export const bundleTracker = () => bundleScript("script.js");
 
-/** All three scripts: script.js and the optional companions banner.js and ux.js. */
+/** Every script: script.js and the optional companions (banner.js, ux.js, feedback.js, badge.js, media.js, forms.js, experiments.js, search.js). */
 export async function bundleAll(): Promise<Record<ScriptName, { minified: string; readable: string }>> {
   const built = await Promise.all(SCRIPTS.map(async (name) => [name, await bundleScript(name)] as const));
   return Object.fromEntries(built) as Record<ScriptName, { minified: string; readable: string }>;

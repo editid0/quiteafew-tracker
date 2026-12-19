@@ -1,6 +1,42 @@
 [
   {
     "date": "2026-12-19",
+    "script": "search.js",
+    "sha256": "632264995d582ef7e9446a851e85cd58e00b079c6c2b1035fdaac6b28fdd6db6",
+    "bytes": 3889
+  },
+  {
+    "date": "2026-12-19",
+    "script": "experiments.js",
+    "sha256": "997b31053bac2ee89c3c17b8af13112cd4df88dd5a17f587efb722257233ae9e",
+    "bytes": 4005
+  },
+  {
+    "date": "2026-12-19",
+    "script": "forms.js",
+    "sha256": "a2b264a975ffbbbc50372df9589ad4b5a41be2cfa079c4b5834994bbb14e2523",
+    "bytes": 4324
+  },
+  {
+    "date": "2026-12-19",
+    "script": "media.js",
+    "sha256": "6b3b997a73c23f137f8af510990496c3c310c092fb19e38407b30d8bb046900d",
+    "bytes": 7591
+  },
+  {
+    "date": "2026-12-19",
+    "script": "badge.js",
+    "sha256": "b957e75afccd3b9466300ed9e87619d9591409cd3958d2378c3dc12a1e8d36fa",
+    "bytes": 5680
+  },
+  {
+    "date": "2026-12-19",
+    "script": "feedback.js",
+    "sha256": "5597a8bf11468ccbf9859882c7e8834654b1d9f9e062f2e0223be0d1041b250c",
+    "bytes": 6169
+  },
+  {
+    "date": "2026-12-19",
     "script": "banner.js",
     "sha256": "849218d6a356fddc7f4d249155ebc545d14c2d33c3f92621afd31448c7be0c98",
     "bytes": 11328
