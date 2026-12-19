@@ -8,6 +8,9 @@
  * localStorage.quiteafew_consent ("granted" or "denied") and passed to quiteafew.consent() on every page load.
  * data-mode="notice": says visits are counted anonymously, with Opt out (quiteafew.optOut(), kept in
  * localStorage.quiteafew_ignore) and Dismiss (localStorage.quiteafew_notice_dismissed).
+ * data-mode="auto": asks the collector's /api/banner endpoint which mode applies to the visitor's region ("consent",
+ * "notice" or "none"). In "none" (or "notice" with data-notice="false"), consent is granted automatically and no
+ * banner is shown. Fails closed to data-fallback ("consent" by default).
  *
  * Both have a drawer with the live status, the controls, and a short "What's counted" summary. data-transparency
  * (a URL) adds a link from the drawer to the site's own transparency page. The drawer makes no requests.
@@ -129,7 +132,15 @@ function create(script: HTMLScriptElement, win: Win): BannerController {
   const doc = win.document;
   const nav = win.navigator;
   const attr = (name: string) => script.getAttribute("data-" + name);
-  const consentMode = attr("mode") !== "notice";
+  const rawMode = attr("mode");
+  const autoMode = rawMode === "auto";
+  const allowNotice = attr("notice") !== "false";
+  const fallbackMode: "consent" | "notice" | "none" =
+    rawMode === "auto" && /^(consent|notice|none)$/.test(attr("fallback") || "")
+      ? (attr("fallback") as "consent" | "notice" | "none")
+      : "consent";
+  let activeMode: "consent" | "notice" | "none" = rawMode === "notice" ? "notice" : "consent";
+  const isConsent = () => activeMode === "consent";
   const unstyled = attr("unstyled") === "true";
   const theme = /^(light|dark)$/.test(attr("theme") || "") ? attr("theme")! : "auto";
   const position = /^bottom-(left|bar)$/.test(attr("position") || "") ? attr("position")! : "bottom-right";
@@ -139,6 +150,7 @@ function create(script: HTMLScriptElement, win: Win): BannerController {
   // script.js: the other tag with data-site, preferably one named script.js.
   const tagged = Array.prototype.slice.call(doc.querySelectorAll("script[data-site]")).filter((s: HTMLScriptElement) => s !== script) as HTMLScriptElement[];
   const tracker = tagged.find((s) => /script\.js/.test(s.src)) || tagged[0];
+  const siteId = attr("site") || tracker?.getAttribute("data-site") || "";
   /** An http(s) link from a data attribute, or "" (never javascript: or data: URLs). */
   const link = (name: string) => {
     try {
@@ -150,7 +162,7 @@ function create(script: HTMLScriptElement, win: Win): BannerController {
   };
   const policy = link("policy");
   const transparency = link("transparency");
-  if (consentMode && tracker && tracker.getAttribute("data-consent") !== "required") {
+  if ((rawMode !== "notice") && tracker && tracker.getAttribute("data-consent") !== "required") {
     win.console?.warn?.('[quiteafew] banner: script.js has no data-consent="required", so visits are counted before anyone accepts');
   }
 
@@ -191,7 +203,7 @@ function create(script: HTMLScriptElement, win: Win): BannerController {
   };
   function status(): BannerStatus {
     if (gpcSignal && trackerStatus() === "gpc") return "gpc";
-    if (consentMode) {
+    if (isConsent()) {
       const c = choice();
       if (c === "denied") return "declined";
       if (c !== "granted") return "pending";
@@ -269,30 +281,28 @@ function create(script: HTMLScriptElement, win: Win): BannerController {
     }
     root = el("div", "root", undefined, shadow as unknown as Element);
   }
-  root.setAttribute("data-mode", consentMode ? "consent" : "notice");
+  root.setAttribute("data-mode", activeMode);
   root.setAttribute("data-theme", theme);
   root.setAttribute("data-position", position);
 
   // Banner
-  const heading = attr("heading") || (consentMode ? TEXT.consentHeading : TEXT.noticeHeading);
   const banner = el("section", "banner", undefined, root);
   banner.setAttribute("role", "region");
-  banner.setAttribute("aria-label", heading);
-  el("p", "heading", heading, banner);
-  el("p", "message", attr("message") || (consentMode ? TEXT.consentMessage : TEXT.noticeMessage), banner);
+  const headingEl = el("p", "heading", "", banner);
+  const messageEl = el("p", "message", "", banner);
   const gpcLine = el("p", "gpc", TEXT.gpcNotice, banner);
   const actions = el("div", "actions", undefined, banner);
-  let optOutButton: HTMLButtonElement | undefined;
-  if (consentMode) {
-    button("accept", attr("accept-label") || "Accept", actions, () => choose(true));
-    button("decline", attr("decline-label") || "Decline", actions, () => choose(false));
-  } else {
-    optOutButton = button("opt-out", attr("opt-out-label") || "Opt out", actions, () => {
-      setOptOut(true);
-      dismiss();
-    });
-    button("dismiss", attr("dismiss-label") || "Dismiss", actions, dismiss);
-  }
+  const needConsentUi = rawMode !== "notice";
+  const needNoticeUi = rawMode === "notice" || autoMode;
+  const acceptBtn = needConsentUi ? button("accept", attr("accept-label") || "Accept", actions, () => choose(true)) : undefined;
+  const declineBtn = needConsentUi ? button("decline", attr("decline-label") || "Decline", actions, () => choose(false)) : undefined;
+  const optOutButton = needNoticeUi
+    ? button("opt-out", attr("opt-out-label") || "Opt out", actions, () => {
+        setOptOut(true);
+        dismiss();
+      })
+    : undefined;
+  const dismissBtn = needNoticeUi ? button("dismiss", attr("dismiss-label") || "Dismiss", actions, dismiss) : undefined;
   const details = button("details", "Details", actions, () => open(details));
   details.setAttribute("aria-haspopup", "dialog");
   policyLink(actions);
@@ -309,14 +319,14 @@ function create(script: HTMLScriptElement, win: Win): BannerController {
   const statusLine = el("p", "status", undefined, drawer);
   statusLine.setAttribute("aria-live", "polite");
   const controls = el("div", "controls", undefined, drawer);
-  const toggles: HTMLButtonElement[] = consentMode
-    ? [button("choice-accept", attr("accept-label") || "Accept", controls, () => choose(true)), button("choice-decline", attr("decline-label") || "Decline", controls, () => choose(false))]
-    : [
-        button("toggle", "", controls, () => {
-          setOptOut(status() === "counted");
-          refresh();
-        }),
-      ];
+  const choiceAccept = needConsentUi ? button("choice-accept", attr("accept-label") || "Accept", controls, () => choose(true)) : undefined;
+  const choiceDecline = needConsentUi ? button("choice-decline", attr("decline-label") || "Decline", controls, () => choose(false)) : undefined;
+  const noticeToggle = needNoticeUi
+    ? button("toggle", "", controls, () => {
+        setOptOut(status() === "counted");
+        refresh();
+      })
+    : undefined;
   el("h3", "counted-heading", TEXT.countedHeading, drawer);
   const countedList = el("ul", "counted-list", undefined, drawer);
   for (const line of TEXT.counted) el("li", "counted-item", line, countedList);
@@ -335,33 +345,51 @@ function create(script: HTMLScriptElement, win: Win): BannerController {
   let drawerOpen = false;
   let opener: HTMLElement | null = null;
   let gpcWaiting = gpcSignal; // don't flash a banner that Global Privacy Control will make unnecessary
+  let regionWaiting = autoMode; // don't flash a banner while checking which mode applies to this region
   let timer: number | undefined;
 
+  function syncModeUi() {
+    const cm = isConsent();
+    const heading = attr("heading") || (cm ? TEXT.consentHeading : TEXT.noticeHeading);
+    root.setAttribute("data-mode", activeMode);
+    banner.setAttribute("aria-label", heading);
+    headingEl.textContent = heading;
+    messageEl.textContent = attr("message") || (cm ? TEXT.consentMessage : TEXT.noticeMessage);
+    if (acceptBtn) acceptBtn.hidden = !cm;
+    if (declineBtn) declineBtn.hidden = !cm;
+    if (dismissBtn) dismissBtn.hidden = cm;
+    if (choiceAccept) choiceAccept.hidden = !cm;
+    if (choiceDecline) choiceDecline.hidden = !cm;
+    if (noticeToggle) noticeToggle.hidden = cm;
+  }
+
   function bannerWanted(s: BannerStatus): boolean {
-    if (closed || gpcWaiting) return false;
-    if (consentMode) return s === "pending";
+    if (closed || gpcWaiting || regionWaiting || activeMode === "none") return false;
+    if (isConsent()) return s === "pending";
     return get(DISMISSED) !== "true" && s !== "opted-out";
   }
   function refresh() {
+    syncModeUi();
+    const cm = isConsent();
     const s = status();
     const showBanner = bannerWanted(s) && !drawerOpen;
     banner.hidden = !showBanner;
     gpcLine.hidden = s !== "gpc";
-    if (optOutButton) optOutButton.hidden = s !== "counted";
-    const badgeWanted = badgeAttr === "true" || (badgeAttr !== "false" && consentMode && (s !== "pending" || closed));
+    if (optOutButton) optOutButton.hidden = cm || s !== "counted";
+    const badgeWanted = badgeAttr === "true" || (badgeAttr !== "false" && cm && !regionWaiting && (s !== "pending" || closed));
     badge.hidden = !badgeWanted || showBanner || drawerOpen;
     badge.setAttribute("aria-expanded", String(drawerOpen));
     drawer.hidden = !drawerOpen;
-    statusLine.textContent = consentMode && s === "counted" ? TEXT.accepted : TEXT.status[s];
-    if (consentMode) {
+    statusLine.textContent = cm && s === "counted" ? TEXT.accepted : TEXT.status[s];
+    if (cm && choiceAccept && choiceDecline) {
       const c = choice();
-      toggles[0]!.setAttribute("aria-pressed", String(c === "granted"));
-      toggles[1]!.setAttribute("aria-pressed", String(c === "denied"));
-      toggles.forEach((b) => (b.disabled = s === "gpc"));
-    } else {
-      const t = toggles[0]!;
-      t.disabled = s === "gpc";
-      t.textContent = s === "counted" ? attr("opt-out-label") || "Opt out" : s === "gpc" ? "Not counted (Global Privacy Control)" : "Count my visits again";
+      choiceAccept.setAttribute("aria-pressed", String(c === "granted"));
+      choiceDecline.setAttribute("aria-pressed", String(c === "denied"));
+      choiceAccept.disabled = s === "gpc";
+      choiceDecline.disabled = s === "gpc";
+    } else if (noticeToggle) {
+      noticeToggle.disabled = s === "gpc";
+      noticeToggle.textContent = s === "counted" ? attr("opt-out-label") || "Opt out" : s === "gpc" ? "Not counted (Global Privacy Control)" : "Count my visits again";
     }
   }
 
@@ -407,9 +435,38 @@ function create(script: HTMLScriptElement, win: Win): BannerController {
   doc.addEventListener("keydown", onKey);
 
   // Apply a choice made on an earlier page before anything else.
-  if (consentMode) {
-    const c = get(CONSENT);
-    if (c === "granted" || c === "denied") applyConsent(c === "granted");
+  const savedConsent = get(CONSENT);
+  if ((isConsent() || autoMode) && (savedConsent === "granted" || savedConsent === "denied")) {
+    activeMode = "consent";
+    regionWaiting = false;
+    applyConsent(savedConsent === "granted");
+  } else if (autoMode) {
+    const settleRegion = safe((resolved: "consent" | "notice" | "none") => {
+      activeMode = resolved === "notice" && !allowNotice ? "none" : resolved;
+      regionWaiting = false;
+      if (activeMode !== "consent") applyConsent(true);
+      refresh();
+    });
+    const base = script.src || tracker?.src || win.location.href;
+    if (siteId && typeof win.fetch === "function") {
+      try {
+        const url = new URL("api/banner?site=" + encodeURIComponent(siteId), base).href;
+        win
+          .fetch(url, { credentials: "omit" })
+          .then((res) => (res.ok ? res.json() : null))
+          .then(
+            (data: { mode?: unknown } | null) => {
+              const m = data && typeof data.mode === "string" && /^(consent|notice|none)$/.test(data.mode) ? (data.mode as "consent" | "notice" | "none") : fallbackMode;
+              settleRegion(m);
+            },
+            () => settleRegion(fallbackMode),
+          );
+      } catch {
+        settleRegion(fallbackMode);
+      }
+    } else {
+      settleRegion(fallbackMode);
+    }
   }
 
   // With Global Privacy Control, script.js asks the server whether this website honours it; wait briefly for the

@@ -87,7 +87,12 @@ a{color:var(--ac);text-underline-offset:2px}
     const doc = win.document;
     const nav = win.navigator;
     const attr = (name) => script.getAttribute("data-" + name);
-    const consentMode = attr("mode") !== "notice";
+    const rawMode = attr("mode");
+    const autoMode = rawMode === "auto";
+    const allowNotice = attr("notice") !== "false";
+    const fallbackMode = rawMode === "auto" && /^(consent|notice|none)$/.test(attr("fallback") || "") ? attr("fallback") : "consent";
+    let activeMode = rawMode === "notice" ? "notice" : "consent";
+    const isConsent = () => activeMode === "consent";
     const unstyled = attr("unstyled") === "true";
     const theme = /^(light|dark)$/.test(attr("theme") || "") ? attr("theme") : "auto";
     const position = /^bottom-(left|bar)$/.test(attr("position") || "") ? attr("position") : "bottom-right";
@@ -95,6 +100,7 @@ a{color:var(--ac);text-underline-offset:2px}
     const gpcSignal = nav.globalPrivacyControl === true;
     const tagged = Array.prototype.slice.call(doc.querySelectorAll("script[data-site]")).filter((s) => s !== script);
     const tracker = tagged.find((s) => /script\.js/.test(s.src)) || tagged[0];
+    const siteId = attr("site") || (tracker == null ? void 0 : tracker.getAttribute("data-site")) || "";
     const link = (name) => {
       try {
         const p = attr(name);
@@ -105,7 +111,7 @@ a{color:var(--ac);text-underline-offset:2px}
     };
     const policy = link("policy");
     const transparency = link("transparency");
-    if (consentMode && tracker && tracker.getAttribute("data-consent") !== "required") {
+    if (rawMode !== "notice" && tracker && tracker.getAttribute("data-consent") !== "required") {
       (_b = (_a2 = win.console) == null ? void 0 : _a2.warn) == null ? void 0 : _b.call(_a2, '[quiteafew] banner: script.js has no data-consent="required", so visits are counted before anyone accepts');
     }
     const get = (key) => {
@@ -141,7 +147,7 @@ a{color:var(--ac);text-underline-offset:2px}
     };
     function status() {
       if (gpcSignal && trackerStatus() === "gpc") return "gpc";
-      if (consentMode) {
+      if (isConsent()) {
         const c = choice();
         if (c === "denied") return "declined";
         if (c !== "granted") return "pending";
@@ -211,28 +217,24 @@ a{color:var(--ac);text-underline-offset:2px}
       }
       root = el("div", "root", void 0, shadow);
     }
-    root.setAttribute("data-mode", consentMode ? "consent" : "notice");
+    root.setAttribute("data-mode", activeMode);
     root.setAttribute("data-theme", theme);
     root.setAttribute("data-position", position);
-    const heading = attr("heading") || (consentMode ? TEXT.consentHeading : TEXT.noticeHeading);
     const banner = el("section", "banner", void 0, root);
     banner.setAttribute("role", "region");
-    banner.setAttribute("aria-label", heading);
-    el("p", "heading", heading, banner);
-    el("p", "message", attr("message") || (consentMode ? TEXT.consentMessage : TEXT.noticeMessage), banner);
+    const headingEl = el("p", "heading", "", banner);
+    const messageEl = el("p", "message", "", banner);
     const gpcLine = el("p", "gpc", TEXT.gpcNotice, banner);
     const actions = el("div", "actions", void 0, banner);
-    let optOutButton;
-    if (consentMode) {
-      button("accept", attr("accept-label") || "Accept", actions, () => choose(true));
-      button("decline", attr("decline-label") || "Decline", actions, () => choose(false));
-    } else {
-      optOutButton = button("opt-out", attr("opt-out-label") || "Opt out", actions, () => {
-        setOptOut(true);
-        dismiss();
-      });
-      button("dismiss", attr("dismiss-label") || "Dismiss", actions, dismiss);
-    }
+    const needConsentUi = rawMode !== "notice";
+    const needNoticeUi = rawMode === "notice" || autoMode;
+    const acceptBtn = needConsentUi ? button("accept", attr("accept-label") || "Accept", actions, () => choose(true)) : void 0;
+    const declineBtn = needConsentUi ? button("decline", attr("decline-label") || "Decline", actions, () => choose(false)) : void 0;
+    const optOutButton = needNoticeUi ? button("opt-out", attr("opt-out-label") || "Opt out", actions, () => {
+      setOptOut(true);
+      dismiss();
+    }) : void 0;
+    const dismissBtn = needNoticeUi ? button("dismiss", attr("dismiss-label") || "Dismiss", actions, dismiss) : void 0;
     const details = button("details", "Details", actions, () => open(details));
     details.setAttribute("aria-haspopup", "dialog");
     policyLink(actions);
@@ -247,12 +249,12 @@ a{color:var(--ac);text-underline-offset:2px}
     const statusLine = el("p", "status", void 0, drawer);
     statusLine.setAttribute("aria-live", "polite");
     const controls = el("div", "controls", void 0, drawer);
-    const toggles = consentMode ? [button("choice-accept", attr("accept-label") || "Accept", controls, () => choose(true)), button("choice-decline", attr("decline-label") || "Decline", controls, () => choose(false))] : [
-      button("toggle", "", controls, () => {
-        setOptOut(status() === "counted");
-        refresh();
-      })
-    ];
+    const choiceAccept = needConsentUi ? button("choice-accept", attr("accept-label") || "Accept", controls, () => choose(true)) : void 0;
+    const choiceDecline = needConsentUi ? button("choice-decline", attr("decline-label") || "Decline", controls, () => choose(false)) : void 0;
+    const noticeToggle = needNoticeUi ? button("toggle", "", controls, () => {
+      setOptOut(status() === "counted");
+      refresh();
+    }) : void 0;
     el("h3", "counted-heading", TEXT.countedHeading, drawer);
     const countedList = el("ul", "counted-list", void 0, drawer);
     for (const line of TEXT.counted) el("li", "counted-item", line, countedList);
@@ -267,32 +269,49 @@ a{color:var(--ac);text-underline-offset:2px}
     let drawerOpen = false;
     let opener = null;
     let gpcWaiting = gpcSignal;
+    let regionWaiting = autoMode;
     let timer;
+    function syncModeUi() {
+      const cm = isConsent();
+      const heading = attr("heading") || (cm ? TEXT.consentHeading : TEXT.noticeHeading);
+      root.setAttribute("data-mode", activeMode);
+      banner.setAttribute("aria-label", heading);
+      headingEl.textContent = heading;
+      messageEl.textContent = attr("message") || (cm ? TEXT.consentMessage : TEXT.noticeMessage);
+      if (acceptBtn) acceptBtn.hidden = !cm;
+      if (declineBtn) declineBtn.hidden = !cm;
+      if (dismissBtn) dismissBtn.hidden = cm;
+      if (choiceAccept) choiceAccept.hidden = !cm;
+      if (choiceDecline) choiceDecline.hidden = !cm;
+      if (noticeToggle) noticeToggle.hidden = cm;
+    }
     function bannerWanted(s) {
-      if (closed || gpcWaiting) return false;
-      if (consentMode) return s === "pending";
+      if (closed || gpcWaiting || regionWaiting || activeMode === "none") return false;
+      if (isConsent()) return s === "pending";
       return get(DISMISSED) !== "true" && s !== "opted-out";
     }
     function refresh() {
+      syncModeUi();
+      const cm = isConsent();
       const s = status();
       const showBanner = bannerWanted(s) && !drawerOpen;
       banner.hidden = !showBanner;
       gpcLine.hidden = s !== "gpc";
-      if (optOutButton) optOutButton.hidden = s !== "counted";
-      const badgeWanted = badgeAttr === "true" || badgeAttr !== "false" && consentMode && (s !== "pending" || closed);
+      if (optOutButton) optOutButton.hidden = cm || s !== "counted";
+      const badgeWanted = badgeAttr === "true" || badgeAttr !== "false" && cm && !regionWaiting && (s !== "pending" || closed);
       badge.hidden = !badgeWanted || showBanner || drawerOpen;
       badge.setAttribute("aria-expanded", String(drawerOpen));
       drawer.hidden = !drawerOpen;
-      statusLine.textContent = consentMode && s === "counted" ? TEXT.accepted : TEXT.status[s];
-      if (consentMode) {
+      statusLine.textContent = cm && s === "counted" ? TEXT.accepted : TEXT.status[s];
+      if (cm && choiceAccept && choiceDecline) {
         const c = choice();
-        toggles[0].setAttribute("aria-pressed", String(c === "granted"));
-        toggles[1].setAttribute("aria-pressed", String(c === "denied"));
-        toggles.forEach((b) => b.disabled = s === "gpc");
-      } else {
-        const t = toggles[0];
-        t.disabled = s === "gpc";
-        t.textContent = s === "counted" ? attr("opt-out-label") || "Opt out" : s === "gpc" ? "Not counted (Global Privacy Control)" : "Count my visits again";
+        choiceAccept.setAttribute("aria-pressed", String(c === "granted"));
+        choiceDecline.setAttribute("aria-pressed", String(c === "denied"));
+        choiceAccept.disabled = s === "gpc";
+        choiceDecline.disabled = s === "gpc";
+      } else if (noticeToggle) {
+        noticeToggle.disabled = s === "gpc";
+        noticeToggle.textContent = s === "counted" ? attr("opt-out-label") || "Opt out" : s === "gpc" ? "Not counted (Global Privacy Control)" : "Count my visits again";
       }
     }
     function choose(granted) {
@@ -331,9 +350,35 @@ a{color:var(--ac);text-underline-offset:2px}
       if (e.key === "Escape" && drawerOpen) close();
     });
     doc.addEventListener("keydown", onKey);
-    if (consentMode) {
-      const c = get(CONSENT);
-      if (c === "granted" || c === "denied") applyConsent(c === "granted");
+    const savedConsent = get(CONSENT);
+    if ((isConsent() || autoMode) && (savedConsent === "granted" || savedConsent === "denied")) {
+      activeMode = "consent";
+      regionWaiting = false;
+      applyConsent(savedConsent === "granted");
+    } else if (autoMode) {
+      const settleRegion = safe((resolved) => {
+        activeMode = resolved === "notice" && !allowNotice ? "none" : resolved;
+        regionWaiting = false;
+        if (activeMode !== "consent") applyConsent(true);
+        refresh();
+      });
+      const base = script.src || (tracker == null ? void 0 : tracker.src) || win.location.href;
+      if (siteId && typeof win.fetch === "function") {
+        try {
+          const url = new URL("api/banner?site=" + encodeURIComponent(siteId), base).href;
+          win.fetch(url, { credentials: "omit" }).then((res) => res.ok ? res.json() : null).then(
+            (data) => {
+              const m = data && typeof data.mode === "string" && /^(consent|notice|none)$/.test(data.mode) ? data.mode : fallbackMode;
+              settleRegion(m);
+            },
+            () => settleRegion(fallbackMode)
+          );
+        } catch (e) {
+          settleRegion(fallbackMode);
+        }
+      } else {
+        settleRegion(fallbackMode);
+      }
     }
     if (gpcSignal) {
       let ticks = 0;
