@@ -41,6 +41,9 @@ https://quiteafew.com/transparency. To check the script a website loads:
 
 ```sh
 npx quiteafew-verify https://stats.example.com/script.js
+# Optional companion scripts:
+npx quiteafew-verify https://stats.example.com/banner.js
+npx quiteafew-verify https://stats.example.com/ux.js
 ```
 
 To check that the published script is built from this source:
@@ -57,10 +60,12 @@ instance above the script, which isn't part of the hash; `verify` drops it.
 
 | Path | What it is |
 | --- | --- |
-| `src/tracker.ts` | The script itself. |
-| `src/main.ts` | The entry point: finds its own tag and starts. |
+| `src/tracker.ts` | The core tracking script. |
+| `src/main.ts` | The core entry point: finds its own tag and starts. |
+| `src/banner.ts`, `src/banner-main.ts` | Optional privacy/consent banner companion script (`banner.js`). |
+| `src/ux.ts`, `src/ux-main.ts` | Optional rage-click, dead-click and section-view companion script (`ux.js`). |
 | `bundle.ts`, `build.ts` | The esbuild settings and the build. |
-| `dist/script.js` | What websites load. `dist/script.readable.js` is the same code unminified. |
+| `dist/script.js`, `dist/banner.js`, `dist/ux.js` | What websites load (each with a `.readable.js` unminified copy). |
 | `releases.json` | Every published version: date, SHA-256 and size. |
 | `index.js`, `index.d.ts` | The helpers above. |
 

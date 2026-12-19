@@ -1,6 +1,6 @@
 {
   "name": "quiteafew",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "description": "Quite a Few's cookie-free tracking script: its source, a reproducible build to check the published hashes, and typed helpers for custom events.",
   "license": "MIT",
   "type": "module",
@@ -13,6 +13,10 @@
     ".": { "types": "./index.d.ts", "default": "./index.js" },
     "./script.js": "./dist/script.js",
     "./script.readable.js": "./dist/script.readable.js",
+    "./banner.js": "./dist/banner.js",
+    "./banner.readable.js": "./dist/banner.readable.js",
+    "./ux.js": "./dist/ux.js",
+    "./ux.readable.js": "./dist/ux.readable.js",
     "./releases.json": "./releases.json",
     "./package.json": "./package.json"
   },

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Checks a tracking script against the published list of every version (releases.json):
 //   npx quiteafew-verify https://stats.example.com/script.js   the script a website loads
+//   npx quiteafew-verify https://stats.example.com/banner.js   an optional companion script (banner.js, ux.js)
 //   npx quiteafew-verify dist/script.js                         a file, such as your own build (npm run build)
 // The server adds a one-line banner naming the instance; it isn't part of the hash, so it's dropped first (only when
 // it is exactly that banner).
@@ -21,7 +22,8 @@ else if (code.startsWith("/*") || code.startsWith("//")) {
 const sha256 = createHash("sha256").update(code).digest("hex");
 const match = releases.find((r) => r.sha256 === sha256);
 if (match) {
-  console.log(`${target}\nsha256 ${sha256}\nmatches the release of ${match.date}`);
+  // Entries without a `script` field are script.js, as published before the companion scripts.
+  console.log(`${target}\nsha256 ${sha256}\nmatches the ${match.script ?? "script.js"} release of ${match.date}`);
 } else {
   console.error(`${target}\nsha256 ${sha256}\nmatches no published release (see releases.json)`);
   process.exit(1);

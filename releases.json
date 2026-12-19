@@ -1,6 +1,18 @@
 [
   {
     "date": "2026-12-18",
+    "script": "ux.js",
+    "sha256": "bbf971ffa9d3d0d7b44e30b84dc39d173a0832cb1dcc6397617e6d92603acb66",
+    "bytes": 5114
+  },
+  {
+    "date": "2026-12-18",
+    "script": "banner.js",
+    "sha256": "624c83aadc47ca111ed8a8d121b8c5deebb1ac213ee07fdff497344890b4b6e5",
+    "bytes": 10294
+  },
+  {
+    "date": "2026-12-18",
     "sha256": "d2d0428b04e44b4619653eeed336ff27c125e9258f9530710d99c19cf102182d",
     "bytes": 11011
   },

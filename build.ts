@@ -1,9 +1,12 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
-import { bundleTracker } from "./bundle";
+import { bundleAll, SCRIPTS } from "./bundle";
 
-const { minified, readable } = await bundleTracker();
+const built = await bundleAll();
 mkdirSync(new URL("./dist", import.meta.url), { recursive: true });
-writeFileSync(new URL("./dist/script.js", import.meta.url), minified);
-writeFileSync(new URL("./dist/script.readable.js", import.meta.url), readable);
-console.log(`tracker: ${minified.length} bytes, ${gzipSync(minified).length} bytes gzipped`);
+for (const name of SCRIPTS) {
+  const { minified, readable } = built[name];
+  writeFileSync(new URL(`./dist/${name}`, import.meta.url), minified);
+  writeFileSync(new URL(`./dist/${name.replace(/\.js$/, ".readable.js")}`, import.meta.url), readable);
+  console.log(`${name}: ${minified.length} bytes, ${gzipSync(minified).length} bytes gzipped`);
+}
